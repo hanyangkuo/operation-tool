@@ -17,7 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
-class TaskListControllerTest {
+class TaskControllerTest {
 
     @Autowired
     private WebApplicationContext context;
@@ -31,12 +31,15 @@ class TaskListControllerTest {
                 .build();
     }
 
+    private static org.springframework.test.web.servlet.request.RequestPostProcessor admin() {
+        return oidcLogin()
+                .idToken(token -> token.claim("preferred_username", "alice"))
+                .authorities(new SimpleGrantedAuthority(AdminAwareOidcUserService.ADMIN_AUTHORITY));
+    }
+
     @Test
     void adminSeesTheTaskCatalogWithoutSql() throws Exception {
-        mockMvc.perform(get("/api/tasks")
-                        .with(oidcLogin()
-                                .idToken(token -> token.claim("preferred_username", "alice"))
-                                .authorities(new SimpleGrantedAuthority(AdminAwareOidcUserService.ADMIN_AUTHORITY))))
+        mockMvc.perform(get("/api/tasks").with(admin()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == 'reset-user-quota')].name").value("重設使用者額度"))
                 .andExpect(jsonPath("$[?(@.id == 'reset-user-quota')].category").value("billing"))
@@ -44,10 +47,32 @@ class TaskListControllerTest {
     }
 
     @Test
-    void nonAdminIsForbidden() throws Exception {
+    void nonAdminIsForbiddenFromTheList() throws Exception {
         mockMvc.perform(get("/api/tasks")
-                        .with(oidcLogin()
-                                .idToken(token -> token.claim("preferred_username", "eve"))))
+                        .with(oidcLogin().idToken(token -> token.claim("preferred_username", "eve"))))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void taskDetailIncludesParametersAndFullSql() throws Exception {
+        mockMvc.perform(get("/api/tasks/reset-user-quota").with(admin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.parameters[?(@.name == 'userId')].required").value(true))
+                .andExpect(jsonPath("$.parameters[?(@.name == 'userId')].pattern").value("^\\d{1,10}$"))
+                .andExpect(jsonPath("$.steps[0].target").value("billing-oracle"))
+                .andExpect(jsonPath("$.steps[0].sql", org.hamcrest.Matchers.containsString("UPDATE user_quota")));
+    }
+
+    @Test
+    void unknownTaskIsNotFound() throws Exception {
+        mockMvc.perform(get("/api/tasks/does-not-exist").with(admin()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void nonAdminIsForbiddenFromDetail() throws Exception {
+        mockMvc.perform(get("/api/tasks/reset-user-quota")
+                        .with(oidcLogin().idToken(token -> token.claim("preferred_username", "eve"))))
                 .andExpect(status().isForbidden());
     }
 }

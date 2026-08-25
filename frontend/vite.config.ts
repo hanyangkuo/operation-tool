@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 // 開發時前端跑在 5173，後端在 8080。/api 代理到後端，
@@ -18,5 +18,8 @@ export default defineConfig({
       '/oauth2': { target: backend, changeOrigin: false },
       '/login': { target: backend, changeOrigin: false },
     },
+  },
+  test: {
+    environment: 'node',
   },
 });

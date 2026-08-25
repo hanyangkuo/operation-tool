@@ -1,7 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useTasks } from '../api/useTasks';
 
-export default function TaskListScreen() {
+interface Props {
+  onSelectTask: (taskId: string) => void;
+}
+
+export default function TaskListScreen({ onSelectTask }: Props) {
   const { data: tasks, isLoading, isError } = useTasks();
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -67,9 +71,15 @@ export default function TaskListScreen() {
         <ul style={{ listStyle: 'none', padding: 0 }}>
           {filtered.map((task) => (
             <li key={task.id} style={{ opacity: task.available ? 1 : 0.5, padding: '0.5rem 0' }}>
-              <strong>{task.name}</strong>
-              {!task.available && <span> （目前無法使用）</span>}
-              <p>{task.description}</p>
+              <button
+                onClick={() => onSelectTask(task.id)}
+                disabled={!task.available}
+                style={{ textAlign: 'left', display: 'block', width: '100%' }}
+              >
+                <strong>{task.name}</strong>
+                {!task.available && <span> （目前無法使用）</span>}
+                <p>{task.description}</p>
+              </button>
             </li>
           ))}
         </ul>

@@ -30,6 +30,9 @@ spring:
 ops:
   admins: []
 
+  defaults:
+    run-timeout-hard-limit: 120s
+
   categories:
     - id: billing
       label: 帳務

@@ -2,6 +2,14 @@ id: unlock-member-account
 name: 解鎖會員帳號
 category: member
 description: 將被鎖定的會員帳號解鎖。
+
+parameters:
+  - name: memberId
+    label: 會員 ID
+    required: true
+    pattern: '^\d{1,10}$'
+    description: 純數字，可在會員管理頁面查到
+
 steps:
   - id: unlock
     target: member-mysql
