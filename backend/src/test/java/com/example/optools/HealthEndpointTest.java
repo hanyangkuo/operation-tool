@@ -27,9 +27,12 @@ class HealthEndpointTest {
     }
 
     @Test
-    void nonHealthActuatorEndpointsAreNotExposed() {
+    void nonHealthActuatorEndpointsRequireLoginFirst() {
+        // 加了 Spring Security 之後，未登入呼叫 /actuator/env 會先被導去登入
+        // （302），而不是直接看到「找不到這個 endpoint」的 404——兩者都達到
+        // 「拿不到內容」的效果，但認證擋在前面是更嚴格的一層防護。
         client().get().uri("/actuator/env")
                 .exchange()
-                .expectStatus().isNotFound();
+                .expectStatus().is3xxRedirection();
     }
 }

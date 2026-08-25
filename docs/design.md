@@ -43,13 +43,18 @@ spring:
     oauth2:
       client:
         provider:
-          keycloak:
-            issuer-uri: https://keycloak.corp/realms/ops
+          keycloak:                                      # 明確填 endpoint，不用 issuer-uri：
+            authorization-uri: https://keycloak.corp/realms/ops/protocol/openid-connect/auth   # issuer-uri 會在啟動時
+            token-uri: https://keycloak.corp/realms/ops/protocol/openid-connect/token           # 立刻打一次 discovery，
+            user-info-uri: https://keycloak.corp/realms/ops/protocol/openid-connect/userinfo    # Keycloak 連不上時
+            jwk-set-uri: https://keycloak.corp/realms/ops/protocol/openid-connect/certs          # 整個 app 起不來
+            user-name-attribute: preferred_username
         registration:
           keycloak:
             client-id: operation-tools
             client-secret: ${KEYCLOAK_CLIENT_SECRET}
             authorization-grant-type: authorization_code
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
             scope: openid,profile
 
 management:
