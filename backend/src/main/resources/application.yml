@@ -30,6 +30,22 @@ spring:
 ops:
   admins: []
 
+  categories:
+    - id: billing
+      label: 帳務
+    - id: member
+      label: 會員
+
+  targets:
+    billing-oracle:
+      jdbc-url: jdbc:oracle:thin:@//db-host:1521/BILLPDB
+      username: ops_tool
+      password: ${BILLING_ORACLE_PASSWORD}
+    member-mysql:
+      jdbc-url: jdbc:mysql://db2-host:3306/member
+      username: ops_tool
+      password: ${MEMBER_MYSQL_PASSWORD}
+
 management:
   endpoints:
     web:

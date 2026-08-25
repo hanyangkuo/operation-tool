@@ -1,0 +1,17 @@
+id: reset-user-quota
+name: 重設使用者額度
+category: billing
+description: 將指定使用者的額度歸零，並在紀錄表留下一筆。
+steps:
+  - id: zero-quota
+    target: billing-oracle
+    maxAffectedRows: 1
+    sql: |
+      UPDATE user_quota
+         SET quota = 0, updated_at = SYSDATE
+       WHERE user_id = TO_NUMBER(:userId)
+  - id: write-trail
+    target: billing-oracle
+    sql: |
+      INSERT INTO quota_change_log (user_id, changed_by, run_id, reason, changed_at)
+      VALUES (TO_NUMBER(:userId), :operator, :runId, :reason, SYSDATE)

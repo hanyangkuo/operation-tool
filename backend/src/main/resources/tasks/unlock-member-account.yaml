@@ -1,0 +1,12 @@
+id: unlock-member-account
+name: 解鎖會員帳號
+category: member
+description: 將被鎖定的會員帳號解鎖。
+steps:
+  - id: unlock
+    target: member-mysql
+    maxAffectedRows: 1
+    sql: |
+      UPDATE member_account
+         SET locked = 0
+       WHERE member_id = :memberId
