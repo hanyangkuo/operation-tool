@@ -63,4 +63,12 @@ public class TargetRegistry {
     public Set<String> targetIds() {
         return dataSources.keySet();
     }
+
+    public DataSource dataSource(String targetId) {
+        DataSource dataSource = dataSources.get(targetId);
+        if (dataSource == null) {
+            throw new IllegalArgumentException("Unknown target: " + targetId);
+        }
+        return dataSource;
+    }
 }

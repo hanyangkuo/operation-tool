@@ -5,5 +5,5 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.time.Duration;
 
 @ConfigurationProperties(prefix = "ops.defaults")
-public record RunDefaultsProperties(Duration runTimeoutHardLimit) {
+public record RunDefaultsProperties(int maxAffectedRows, Duration stepTimeout, Duration runTimeoutHardLimit) {
 }

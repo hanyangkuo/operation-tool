@@ -2,6 +2,8 @@ import { useState } from 'react';
 import TaskListScreen from './TaskListScreen';
 import TaskFormScreen from './TaskFormScreen';
 import ConfirmationScreen from './ConfirmationScreen';
+import ExecutionResultScreen from './ExecutionResultScreen';
+import type { RunResult } from '../api/runTask';
 
 interface Props {
   username: string;
@@ -10,7 +12,8 @@ interface Props {
 type View =
   | { stage: 'list' }
   | { stage: 'form'; taskId: string }
-  | { stage: 'confirm'; taskId: string; values: Record<string, string> };
+  | { stage: 'confirm'; taskId: string; values: Record<string, string> }
+  | { stage: 'result'; result: RunResult };
 
 export default function MainShellScreen({ username }: Props) {
   const [view, setView] = useState<View>({ stage: 'list' });
@@ -39,7 +42,12 @@ export default function MainShellScreen({ username }: Props) {
           taskId={view.taskId}
           values={view.values}
           onBack={() => setView({ stage: 'form', taskId: view.taskId })}
+          onExecuted={(result) => setView({ stage: 'result', result })}
         />
+      )}
+
+      {view.stage === 'result' && (
+        <ExecutionResultScreen result={view.result} onBackToList={() => setView({ stage: 'list' })} />
       )}
     </div>
   );

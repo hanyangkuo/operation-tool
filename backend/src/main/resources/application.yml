@@ -31,6 +31,8 @@ ops:
   admins: []
 
   defaults:
+    max-affected-rows: 1
+    step-timeout: 10s
     run-timeout-hard-limit: 120s
 
   categories:
