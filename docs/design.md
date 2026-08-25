@@ -11,7 +11,7 @@
 ## 架構與部署
 
 - 單一 Maven 專案，最上層分 `frontend/` 與 `backend/`。
-- `mvn package` 一次產出完整 jar：`frontend-maven-plugin` 跑 `npm ci && npm run build`，產物進 `target/classes/static/`。`-Pskip-frontend` 可跳過。
+- `mvn package` 一次產出完整 jar：`frontend-maven-plugin` 跑 `npm ci && npm run build`，產物進 `target/classes/static/`。`-DskipFrontend` 可跳過（用 property 而非 profile 啟動旗標，避免 `-P` 的啟用/停用語意在多個 profile 並存時混淆）。
 - 前端開發時另跑 Vite dev server，proxy 指向 `localhost:8080`（同源，cookie 正常運作）。
 - **每個環境各一套部署**，設定檔中不存在其他環境的 Target（ADR-0001）。
 - 單一 replica，session 存記憶體，靠 K8s sticky session。pod 重啟 = 重新登入。
