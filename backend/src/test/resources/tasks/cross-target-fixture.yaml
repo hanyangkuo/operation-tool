@@ -1,0 +1,26 @@
+id: cross-target-fixture
+name: 測試用跨 Target Task
+category: billing
+description: 只給測試用，涵蓋 A,B,A 交易切分與中止語意；不隨正式環境資源上線。
+
+parameters:
+  - name: userId
+    label: 使用者 ID
+    required: true
+    pattern: '^\d{1,10}$'
+    description: 純數字
+
+steps:
+  - id: step-a1
+    target: billing-oracle
+    sql: |
+      UPDATE user_quota SET quota = 0 WHERE user_id = TO_NUMBER(:userId)
+  - id: step-b1
+    target: member-mysql
+    sql: |
+      UPDATE member_account SET locked = 0 WHERE member_id = :userId
+  - id: step-a2
+    target: billing-oracle
+    sql: |
+      INSERT INTO quota_change_log (user_id, changed_by, run_id, changed_at)
+      VALUES (TO_NUMBER(:userId), :operator, :runId, SYSDATE)

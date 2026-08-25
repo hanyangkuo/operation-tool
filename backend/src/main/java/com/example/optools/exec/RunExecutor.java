@@ -1,6 +1,8 @@
 package com.example.optools.exec;
 
 import com.example.optools.config.RunDefaultsProperties;
+import com.example.optools.guard.AffectedRowsGuard;
+import com.example.optools.plan.TransactionPlanner;
 import com.example.optools.task.BuiltInParameters;
 import com.example.optools.task.StepDefinition;
 import com.example.optools.task.TaskDefinition;
@@ -13,12 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * 目前每個 Step 各自開一筆交易——這是刻意的退化版本，只保證單一 Step 的
- * Task 執行正確。同一 Target 上連續 Step 合併成一筆交易的分組邏輯屬於
- * TransactionPlanner（下一張票），到時候只需要替換分組方式，這裡的
- * 「開 session、guard、commit/rollback、中止後續」骨架不用重寫。
- */
 @Component
 public class RunExecutor {
 
@@ -34,18 +30,21 @@ public class RunExecutor {
         String runId = UUID.randomUUID().toString();
         Map<String, String> parameters = withBuiltIns(userParameters, operator, runId);
 
+        List<List<StepDefinition>> transactions = TransactionPlanner.plan(task.steps());
         List<StepResult> results = new ArrayList<>();
         boolean aborted = false;
 
-        for (StepDefinition step : task.steps()) {
+        for (List<StepDefinition> transaction : transactions) {
             if (aborted) {
-                results.add(new StepResult(step.id(), StepStatus.NOT_RUN, 0, null));
+                for (StepDefinition step : transaction) {
+                    results.add(new StepResult(step.id(), StepStatus.NOT_RUN, 0, null));
+                }
                 continue;
             }
 
-            StepResult result = executeSingleStepTransaction(step, parameters);
-            results.add(result);
-            if (result.status() != StepStatus.COMMITTED) {
+            TransactionOutcome outcome = executeTransaction(transaction, parameters);
+            results.addAll(outcome.results());
+            if (!outcome.committed()) {
                 aborted = true;
             }
         }
@@ -53,31 +52,70 @@ public class RunExecutor {
         return new RunResult(runId, overallStatus(results), List.copyOf(results));
     }
 
-    private StepResult executeSingleStepTransaction(StepDefinition step, Map<String, String> parameters) {
-        int maxAffectedRows = step.maxAffectedRows() != null ? step.maxAffectedRows() : defaults.maxAffectedRows();
-        BoundStatement statement = new BoundStatement(step.sql(), parameters, maxAffectedRows);
+    private record TransactionOutcome(List<StepResult> results, boolean committed) {
+    }
 
-        try (TargetSession session = sessionFactory.open(step.target(), defaults.stepTimeout())) {
-            int affectedRows;
-            try {
-                affectedRows = session.execute(statement);
-            } catch (TargetExecutionException e) {
-                session.rollback();
-                return new StepResult(step.id(), StepStatus.FAILED, 0, e.getMessage());
-            }
+    /**
+     * 一筆交易內的所有 Step 共用同一個 session。任一 Step 被攔下或失敗，
+     * 整筆交易 rollback：這個 Step 之前「本來正常」的 Step 連坐變成
+     * ROLLED_BACK，這個 Step 之後「還沒跑到」的 Step 標成 NOT_RUN
+     * ——它們真的從未被送到資料庫，跟 ROLLED_BACK（送了又被回復）是兩回事。
+     */
+    private TransactionOutcome executeTransaction(List<StepDefinition> steps, Map<String, String> parameters) {
+        String targetId = steps.get(0).target();
+        List<StepResult> committedSoFar = new ArrayList<>();
 
-            if (!AffectedRowsGuard.isAllowed(affectedRows, maxAffectedRows)) {
+        try (TargetSession session = sessionFactory.open(targetId, defaults.stepTimeout())) {
+            for (int i = 0; i < steps.size(); i++) {
+                StepDefinition step = steps.get(i);
+                int maxAffectedRows = step.maxAffectedRows() != null ? step.maxAffectedRows() : defaults.maxAffectedRows();
+                BoundStatement statement = new BoundStatement(step.sql(), parameters, maxAffectedRows);
+
+                // 兩種「這一步沒過」的原因語意不同，狀態要分開：guard 攔下來是
+                // 執行成功、只是列數超標被政策擋下（ROLLED_BACK）；資料庫丟例外
+                // 是這一步本身就是壞的那一步（FAILED）。ticket 05 原本就分開，
+                // 這裡合併交易的重構不該把這個區分弄丟。
+                int affectedRows = 0;
+                String failureMessage = null;
+                StepStatus triggeringStatus = null;
+                try {
+                    affectedRows = session.execute(statement);
+                    if (AffectedRowsGuard.isAllowed(affectedRows, maxAffectedRows)) {
+                        committedSoFar.add(new StepResult(step.id(), StepStatus.COMMITTED, affectedRows, null));
+                        continue;
+                    }
+                    triggeringStatus = StepStatus.ROLLED_BACK;
+                    failureMessage = "影響列數 %d 超過上限 %d".formatted(affectedRows, maxAffectedRows);
+                } catch (TargetExecutionException e) {
+                    triggeringStatus = StepStatus.FAILED;
+                    failureMessage = e.getMessage();
+                }
+
                 session.rollback();
-                return new StepResult(step.id(), StepStatus.ROLLED_BACK, affectedRows,
-                        "影響列數 %d 超過上限 %d".formatted(affectedRows, maxAffectedRows));
+                List<StepResult> results = new ArrayList<>(cascadeToRolledBack(committedSoFar));
+                results.add(new StepResult(step.id(), triggeringStatus, affectedRows, failureMessage));
+                for (int j = i + 1; j < steps.size(); j++) {
+                    results.add(new StepResult(steps.get(j).id(), StepStatus.NOT_RUN, 0, null));
+                }
+                return new TransactionOutcome(results, false);
             }
 
             session.commit();
-            return new StepResult(step.id(), StepStatus.COMMITTED, affectedRows, null);
+            return new TransactionOutcome(committedSoFar, true);
         } catch (Exception e) {
-            // session 開不起來（例如 Target 連不上）也算這一步失敗。
-            return new StepResult(step.id(), StepStatus.FAILED, 0, e.getMessage());
+            // session 開不起來（例如 Target 連不上）：這筆交易的每個 Step 都算失敗。
+            List<StepResult> results = new ArrayList<>();
+            for (StepDefinition step : steps) {
+                results.add(new StepResult(step.id(), StepStatus.FAILED, 0, e.getMessage()));
+            }
+            return new TransactionOutcome(results, false);
         }
+    }
+
+    private static List<StepResult> cascadeToRolledBack(List<StepResult> committed) {
+        return committed.stream()
+                .map(r -> new StepResult(r.stepId(), StepStatus.ROLLED_BACK, r.affectedRows(), r.errorMessage()))
+                .toList();
     }
 
     private static Map<String, String> withBuiltIns(Map<String, String> userParameters, String operator, String runId) {

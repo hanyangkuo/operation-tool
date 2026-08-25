@@ -4,6 +4,13 @@ server:
     session:
       timeout: 1h
 
+# 平台預設編碼是 MS950（同一個原因 pom.xml 也寫了一次註解）：不明確指定，
+# log 裡的中文（例如 TaskCatalogValidator 的啟動警告）在主控台會變亂碼。
+logging:
+  charset:
+    console: UTF-8
+    file: UTF-8
+
 spring:
   security:
     oauth2:

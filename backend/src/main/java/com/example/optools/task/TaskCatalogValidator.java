@@ -3,7 +3,10 @@ package com.example.optools.task;
 import com.example.optools.config.CategoryProperties;
 import com.example.optools.config.RunDefaultsProperties;
 import com.example.optools.config.TargetsProperties;
+import com.example.optools.plan.TransactionPlanner;
 import jakarta.annotation.PostConstruct;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.convert.DurationStyle;
 import org.springframework.stereotype.Component;
 
@@ -16,6 +19,8 @@ import java.util.stream.Collectors;
 
 @Component
 class TaskCatalogValidator {
+
+    private static final Logger log = LoggerFactory.getLogger(TaskCatalogValidator.class);
 
     private final TaskCatalog catalog;
     private final TargetsProperties targets;
@@ -36,6 +41,10 @@ class TaskCatalogValidator {
                 runDefaults.runTimeoutHardLimit());
         if (!errors.isEmpty()) {
             throw new TaskConfigurationException(errors);
+        }
+
+        for (String warning : warnings(catalog.all())) {
+            log.warn(warning);
         }
     }
 
@@ -66,6 +75,29 @@ class TaskCatalogValidator {
         }
 
         return errors;
+    }
+
+    /**
+     * 純函式：不擋啟動的警告。同一個 Target 在分組後出現在一筆以上的交易裡，
+     * 代表這個 Task 對它的排列不連續，原本可能以為的原子性其實已經被拆散了。
+     */
+    static List<String> warnings(List<TaskDefinition> tasks) {
+        List<String> warnings = new ArrayList<>();
+        for (TaskDefinition task : tasks) {
+            List<List<StepDefinition>> transactions = TransactionPlanner.plan(task.steps());
+            Set<String> seenTargets = new HashSet<>();
+            Set<String> nonContiguousTargets = new HashSet<>();
+            for (List<StepDefinition> transaction : transactions) {
+                if (!seenTargets.add(transaction.get(0).target())) {
+                    nonContiguousTargets.add(transaction.get(0).target());
+                }
+            }
+            for (String target : nonContiguousTargets) {
+                warnings.add(("Task '%s' 對 Target '%s' 的 Step 排列不連續，已被拆成多筆交易，" +
+                        "這些 Step 之間不再具有原子性").formatted(task.id(), target));
+            }
+        }
+        return warnings;
     }
 
     private static void validateSteps(TaskDefinition task, Set<String> targetIds, List<String> errors) {

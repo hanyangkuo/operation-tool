@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Set;
 
 import static com.example.optools.task.TaskCatalogValidator.validate;
+import static com.example.optools.task.TaskCatalogValidator.warnings;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class TaskCatalogValidatorTest {
@@ -123,5 +124,30 @@ class TaskCatalogValidatorTest {
                 List.of(step("s1", "billing-oracle")), "121s");
 
         assertThat(validateWithDefaults(List.of(task))).anyMatch(error -> error.contains("t1") && error.contains("硬上限"));
+    }
+
+    @Test
+    void nonContiguousSameTargetStepsProduceAWarningNotAnError() {
+        // A, B, A：跟 TransactionPlannerTest 驗證的同一個排列，這裡驗證的是
+        // 「這個排列該不該讓啟動失敗」——不該，只是提醒。target 都用真的存在的，
+        // 避免同時觸發「target 不存在」的錯誤，干擾這個測試只想看的東西。
+        TaskDefinition task = new TaskDefinition("t1", "name", "desc", "billing", List.of(),
+                List.of(new StepDefinition("s1", "billing-oracle", "SELECT 1", null),
+                        new StepDefinition("s2", "member-mysql", "SELECT 1", null),
+                        new StepDefinition("s3", "billing-oracle", "SELECT 1", null)),
+                null);
+
+        assertThat(validate(List.of(task), Set.of("billing-oracle", "member-mysql"), CATEGORY_IDS, HARD_LIMIT))
+                .isEmpty();
+        assertThat(warnings(List.of(task)))
+                .anyMatch(warning -> warning.contains("t1") && warning.contains("billing-oracle"));
+    }
+
+    @Test
+    void contiguousSameTargetStepsProduceNoWarning() {
+        List<TaskDefinition> tasks = List.of(
+                task("t1", "billing", List.of(step("s1", "billing-oracle"), step("s2", "billing-oracle"))));
+
+        assertThat(warnings(tasks)).isEmpty();
     }
 }
