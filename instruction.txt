@@ -1,0 +1,9 @@
+/grill-with-docs 
+請幫我寫一個 operation tool, 須包含以下功能
+1. 包含一個 React 前端, SpringBoot 後端
+2. 需套用 OIDC 認證流程
+3. 可以 config admin 於 application.yaml, 並驗證權限, 非 admin 不能進到 operation tool UI
+4. 可以在 config 定義資料庫名稱與設定, 資料庫名稱於接下來的功能使用
+5. 可以在 config 定義 Task, 一個 Task 可以包含 input 參數與多個 Step
+6. 每個 Step 可以指定一個資料庫名稱與 SQL
+7. Admin 可以在 UI trigger 執行 Task, 會依據預先定義好的 Step 將資料塞入指定的資料庫
